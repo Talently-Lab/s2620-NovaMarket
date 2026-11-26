@@ -1,6 +1,7 @@
 import { api } from './api';
 
 export const productService = {
+
   // GET /api/categories
   getCategories: async () => {
     const response = await api.get('/categories');
@@ -8,21 +9,22 @@ export const productService = {
   },
 
   // GET /api/products
-  getProducts: async (category = 'Todos') => {
+  getProducts: async () => {
     const response = await api.get('/products');
-    const products = response.data?.data || [];
+    return response.data?.data || [];
+  },
 
-    if (!category || category === 'Todos') {
-      return products;
+  // GET /api/products/category/:categoryName
+  getProductsByCategory: async (category) => {
+    try {
+      const response = await api.get(
+        `/products/category/${encodeURIComponent(category)}`,
+      );
+      return response.data?.data || [];
+    } catch (err) {
+      if (err.response?.status === 404) return [];
+      throw err;
     }
-
-    const normalize = (str = '') =>
-      str.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
-
-    return products.filter((product) => {
-      const catName = typeof product.category === 'object' ? product.category?.name : product.category;
-      return normalize(catName) === normalize(category);
-    });
   },
 
   // GET /api/products/:id
