@@ -17,7 +17,7 @@ export const useProductsCatalog = () => {
     loading,
     error,
     handleCategoryChange,
-  } = useProducts(urlCategory || "Todos");
+  } = useProducts(urlCategory || "Todos", { loadCategories: true });
 
   const filteredAndSortedProducts = useMemo(() => {
     let result = [...products];
