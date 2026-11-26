@@ -2,8 +2,8 @@ import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { productService } from "../services/productService";
 
-const CATEGORIES = [
-  "Todos",
+// Respaldo si /api/categories no responde
+const FALLBACK_CATEGORIES = [
   "Gaming",
   "Home Office",
   "Periféricos",
@@ -13,62 +13,86 @@ const CATEGORIES = [
 ];
 
 const normalize = (str = "") =>
-  str.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  str.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 
-export const useProducts = (initialCategory = "Todos") => {
-  const [allProducts, setAllProducts] = useState([]);
+const isTodos = (category) => !category || normalize(category) === "todos";
+
+export const useProducts = (
+  initialCategory = "Todos",
+  { loadCategories = false } = {},
+) => {
+  const [categoryNames, setCategoryNames] = useState(
+    loadCategories ? null : FALLBACK_CATEGORIES,
+  );
   const [products, setProducts] = useState([]);
-  const [selectedCategory, setSelectedCategory] = useState(initialCategory);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
 
   const navigate = useNavigate();
 
   useEffect(() => {
+    if (!loadCategories) return;
+    let cancelled = false;
+
+    productService
+      .getCategories()
+      .then((list) => {
+        if (cancelled) return;
+        const names = list.map((c) => c?.name ?? c).filter(Boolean);
+        setCategoryNames(names.length ? names : FALLBACK_CATEGORIES);
+      })
+      .catch((err) => {
+        console.error(err);
+        if (!cancelled) setCategoryNames(FALLBACK_CATEGORIES);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [loadCategories]);
+
+  const selectedCategory = isTodos(initialCategory)
+    ? "Todos"
+    : categoryNames
+      ? categoryNames.find((c) => normalize(c) === normalize(initialCategory)) ||
+        initialCategory
+      : null;
+
+  useEffect(() => {
+    if (selectedCategory === null) return;
+
+    let cancelled = false;
+
     const fetchProducts = async () => {
       try {
         setLoading(true);
-        const data = await productService.getProducts();
-        const list = data?.data || data || [];
-        setAllProducts(list);
-        setProducts(list);
+        setError(null);
+        const list =
+          selectedCategory === "Todos"
+            ? await productService.getProducts()
+            : await productService.getProductsByCategory(selectedCategory);
+        if (!cancelled) setProducts(list);
       } catch (err) {
-        setError(
-          "No pudimos cargar los productos. Intentá de nuevo más tarde.",
-        );
+        if (!cancelled) {
+          setProducts([]);
+          setError(
+            "No pudimos cargar los productos. Intentá de nuevo más tarde.",
+          );
+        }
         console.error(err);
       } finally {
-        setLoading(false);
+        if (!cancelled) setLoading(false);
       }
     };
 
     fetchProducts();
-  }, []);
 
-  useEffect(() => {
-    if (allProducts.length === 0) return;
-
-    if (!initialCategory || normalize(initialCategory) === "todos") {
-      setProducts(allProducts);
-      setSelectedCategory("Todos");
-    } else {
-      const filtered = allProducts.filter((p) => {
-        const cat = p.category?.name || p.category;
-        return normalize(cat) === normalize(initialCategory);
-      });
-      setProducts(filtered);
-
-      const categoriaCorrecta =
-        CATEGORIES.find(
-          (c) => normalize(c) === normalize(initialCategory),
-        ) || initialCategory;
-
-      setSelectedCategory(categoriaCorrecta);
-    }
-  }, [initialCategory, allProducts]);
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedCategory]);
 
   const handleCategoryChange = (category) => {
-    setSelectedCategory(category);
     if (category === "Todos") {
       navigate("/categorias");
     } else {
@@ -78,10 +102,11 @@ export const useProducts = (initialCategory = "Todos") => {
 
   return {
     products,
-    categories: CATEGORIES,
-    selectedCategory,
+    categories: ["Todos", ...(categoryNames || FALLBACK_CATEGORIES)],
+    selectedCategory: selectedCategory ?? "Todos",
     loading,
     error,
     handleCategoryChange,
   };
+
 };
