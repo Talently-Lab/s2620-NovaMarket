@@ -2,7 +2,6 @@ import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { productService } from "../services/productService";
 
-// Respaldo si /api/categories no responde
 const FALLBACK_CATEGORIES = [
   "Gaming",
   "Home Office",
@@ -13,7 +12,13 @@ const FALLBACK_CATEGORIES = [
 ];
 
 const normalize = (str = "") =>
-  str.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+  str
+    .normalize("NFD")
+    .replace(/[̀-ͯ]/g, "")
+    .toLowerCase()
+    .replace(/[-\s]+/g, " ")
+    .trim();
+const toSlug = (str = "") => normalize(str).replace(/ /g, "-");
 
 const isTodos = (category) => !category || normalize(category) === "todos";
 
@@ -96,7 +101,7 @@ export const useProducts = (
     if (category === "Todos") {
       navigate("/categorias");
     } else {
-      navigate(`/categorias/${normalize(category)}`);
+      navigate(`/categorias/${toSlug(category)}`);
     }
   };
 
